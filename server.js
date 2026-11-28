@@ -2279,10 +2279,17 @@ app.get('/api/companies/:id/documents', requireCompanyAccess, async (req, res) =
 // Potential conflicts across the searchable knowledge base: the same unit/code
 // quoted at more than one price. Evidence for a human to review, not an action.
 app.get('/api/companies/:id/documents/conflicts', requireCompanyAccess, async (req, res) => {
-  const { findConflicts } = require('./lib/kb-conflicts');
-  const docs = (await sql.listCompanyDocTexts.all(req.params.id))
-    .map((d) => ({ id: d.id, filename: d.filename, text: String(d.raw_text || '').slice(0, 500000) }));
-  res.json({ conflicts: findConflicts(docs), scanned: docs.length });
+  try {
+    const { findConflicts } = require('./lib/kb-conflicts');
+    const rows = await sql.listCompanyDocTexts.all(req.params.id);
+    const docs = rows.map((d) => ({ id: d.id, filename: d.filename, text: String(d.raw_text || '').slice(0, 200000) }));
+    res.json({ conflicts: findConflicts(docs), scanned: docs.length });
+  } catch (e) {
+    // Return 200 with an error note (not a bare 500) so the UI can show the real
+    // reason instead of a generic "internal error".
+    logger.error('kb conflict scan failed', { err: e.message, companyId: req.params.id });
+    res.json({ conflicts: [], scanned: 0, error: `تعذّر الفحص: ${e.message}` });
+  }
 });
 
 // Version history of a document: every version in its group, newest first, with

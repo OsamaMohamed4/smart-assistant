@@ -502,6 +502,10 @@ function ConflictsModal({ open, companyId, onClose }) {
     >
       {!data ? (
         <div className="space-y-2">{[1, 2].map((i) => <div key={i} className="shimmer h-14 rounded-xl" />)}</div>
+      ) : data.error ? (
+        <div className="text-center py-6 text-[12.5px] text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3">
+          <bdi>{data.error}</bdi>
+        </div>
       ) : conflicts.length === 0 ? (
         <div className="text-center py-8 text-[13px] text-emerald-700 bg-emerald-50/60 rounded-xl">
           لا توجد تعارضات محتملة — فُحص {fmtNumber(data.scanned || 0)} مستند.

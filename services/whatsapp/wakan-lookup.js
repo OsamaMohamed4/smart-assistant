@@ -70,6 +70,30 @@ function parseDirectory(html) {
   return [...map.values()];
 }
 
+// The project's own brochure + Google-Maps links — NOT the footer's.
+// The detail page carries two maps links: the project's ("خريطة المشروع",
+// beside the title) and the company office's ("حي النزهة", in the footer). The
+// old code took the first maps href on the page, so when the footer's came
+// first the office location went out instead of the project's. Fix: drop the
+// footer, then pick by the link's own label ("بروشور المشروع" / "خريطة
+// المشروع") before falling back to the first matching href in the main content.
+function extractLinks(html) {
+  const main = String(html || '').split(/<footer[\s>]/i)[0] || String(html || '');
+  const anchors = [...main.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/gi)].map((m) => {
+    const attrs = m[1] || '';
+    const href = (attrs.match(/href="([^"]+)"/i) || [])[1] || '';
+    const title = (attrs.match(/(?:title|aria-label)="([^"]+)"/i) || [])[1] || '';
+    const text = `${title} ${m[2].replace(/<[^>]+>/g, ' ')}`.replace(/\s+/g, ' ').trim();
+    return { href, text };
+  }).filter((a) => a.href);
+  const pick = (hrefRe, labelRe) =>
+    (anchors.find((a) => labelRe.test(a.text) && hrefRe.test(a.href))
+      || anchors.find((a) => hrefRe.test(a.href)) || {}).href || '';
+  const brochure = pick(/drive\.google|\.pdf($|\?)/i, /بروشور|brochure|كتيّب|كتيب/i);
+  const maps = pick(/maps\.app\.goo\.gl|goo\.gl\/maps|google\.[^/]+\/maps/i, /خريطة|خارطة|الموقع|موقع\s*المشروع|map|location/i);
+  return { brochure, maps };
+}
+
 // A project's units + links from /EstateProjects/Detail/{id}.
 function parseUnits(html) {
   const units = [];
@@ -92,9 +116,7 @@ function parseUnits(html) {
     }
     if (m[6] != null && units.length && units[units.length - 1].area == null) units[units.length - 1].area = +m[6];
   }
-  const hrefs = [...String(html || '').matchAll(/href="([^"]+)"/g)].map((x) => x[1]);
-  const brochure = hrefs.find((h) => /drive\.google|\.pdf($|\?)/i.test(h)) || '';
-  const maps = hrefs.find((h) => /maps\.app\.goo\.gl|goo\.gl\/maps|google\.[^/]+\/maps/i.test(h)) || '';
+  const { brochure, maps } = extractLinks(html);
   return { units, brochure, maps };
 }
 

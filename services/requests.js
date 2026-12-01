@@ -55,9 +55,16 @@ async function fileRequest({ companyId, conversationId = null, body, channel = n
 
   const fields = pickFields(type, b);
   try {
-    const existing = conversationId
+    const found = conversationId
       ? await sql.getCustomerRequestByConversation.get(companyId, conversationId, type)
       : null;
+    // Merge only while the previous request of this type is still open. Once it
+    // was successfully sent to Estate, a new filing of the same type (same
+    // customer, same day) is a GENUINELY new request -- not a provider retry or
+    // the model correcting an answer -- so it gets its own row instead of
+    // silently updating the one already sent (which Estate then rejects as a
+    // duplicate while the agent still says "تم رفع الطلب").
+    const existing = found && found.estate_status !== 'sent' ? found : null;
     let requestId;
     if (existing) {
       // Merge so a second call that re-sends fewer fields cannot erase what

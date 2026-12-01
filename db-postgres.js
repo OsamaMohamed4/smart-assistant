@@ -330,8 +330,9 @@ const sql = {
   // never surface another tenant's call, even if a conversation id were ever
   // shared or guessed. RLS polices the table as well; this is the first line.
   getCustomerRequestByConversation: stmt(
-    `SELECT id, fields FROM customer_requests
-      WHERE company_id = $1 AND conversation_id = $2 AND request_type = $3`,
+    `SELECT id, fields, estate_status FROM customer_requests
+      WHERE company_id = $1 AND conversation_id = $2 AND request_type = $3
+      ORDER BY id DESC LIMIT 1`,
   ),
   insertCustomerRequest: stmt(
     `INSERT INTO customer_requests (company_id, conversation_id, request_type, customer_name, fields, channel, contact_phone)

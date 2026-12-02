@@ -1264,8 +1264,9 @@ const sql = {
   // join included: a request must never surface another tenant's call, even
   // if a conversation id were ever shared or guessed.
   getCustomerRequestByConversation: db.prepare(`
-    SELECT id, fields FROM customer_requests
+    SELECT id, fields, estate_status FROM customer_requests
      WHERE company_id = ? AND conversation_id = ? AND request_type = ?
+     ORDER BY id DESC LIMIT 1
   `),
   insertCustomerRequest: db.prepare(`
     INSERT INTO customer_requests (company_id, conversation_id, request_type, customer_name, fields, channel, contact_phone)

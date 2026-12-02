@@ -639,9 +639,14 @@ async function askGPT(company, message, history, vars, { inbound = false, channe
   const params = { model: textChannelModel(m.model), messages, max_tokens: m.maxTokens, temperature: m.temperature };
   const withTools = !!(tools?.length && runTool);
   // A request's arguments in Arabic can outrun a voice-sized reply limit, and a
-  // call cut short is not valid JSON; the limit is a ceiling, not a length.
+  // call cut short is not valid JSON; the limit is a ceiling, not a length. A
+  // text reply that forwards project links (a long Google-Drive brochure URL
+  // alone is dozens of tokens) also needs headroom, or the last link is cut —
+  // so the tool path uses a larger floor for both the tool-call turn and the
+  // final reply turn below.
+  const toolMaxTokens = Math.max(m.maxTokens, 1200);
   let completion = await openai.chat.completions.create(withTools
-    ? { ...params, tools, max_tokens: Math.max(m.maxTokens, 400) }
+    ? { ...params, tools, max_tokens: toolMaxTokens }
     : params);
   const calls = completion.choices[0].message.tool_calls;
   if (withTools && calls?.length) {
@@ -651,7 +656,7 @@ async function askGPT(company, message, history, vars, { inbound = false, channe
       try { content = await runTool(tc.function?.name, tc.function?.arguments); } catch { content = 'تعذّر تنفيذ الأداة.'; }
       messages.push({ role: 'tool', tool_call_id: tc.id, content: String(content ?? '') });
     }
-    completion = await openai.chat.completions.create({ ...params, tools, tool_choice: 'none' });
+    completion = await openai.chat.completions.create({ ...params, tools, tool_choice: 'none', max_tokens: toolMaxTokens });
   }
   return { reply: completion.choices[0].message.content, ms: Date.now() - t0, usage: completion.usage };
 }

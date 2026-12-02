@@ -1265,7 +1265,9 @@ const sql = {
   // if a conversation id were ever shared or guessed.
   getCustomerRequestByConversation: db.prepare(`
     SELECT id, fields, estate_status FROM customer_requests
-     WHERE company_id = ? AND conversation_id = ? AND request_type = ?
+     WHERE company_id = ?1
+       AND (conversation_id = ?2 OR conversation_id LIKE ?2 || '#%')
+       AND request_type = ?3
      ORDER BY id DESC LIMIT 1
   `),
   insertCustomerRequest: db.prepare(`

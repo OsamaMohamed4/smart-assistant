@@ -138,11 +138,17 @@ function outcome(data) {
 
 async function sendText({ token, channelId, phone, content }) {
   try {
+    let text = String(content);
+    // WhatsApp can drop or truncate a link that is the very last thing in a
+    // message (the trailing URL arrives "cut" — e.g. the project's Google-Maps
+    // link). Keep a short line after a trailing link so the URL is never the
+    // final token and survives intact.
+    if (/https?:\/\/\S+\s*$/.test(text)) text = `${text.replace(/\s+$/, '')}\n\nنسعد بخدمتك.`;
     const r = await client(token).post('/v2/integrations/messages/send', {
       account_channel_id: Number(channelId),
       phone_number: String(phone).replace(/\D/g, ''),       // documented as digits: 96650…
       type: 'text',
-      content: String(content).slice(0, 4096),
+      content: text.slice(0, 4096),
     });
     return outcome(r.data);
   } catch (e) {

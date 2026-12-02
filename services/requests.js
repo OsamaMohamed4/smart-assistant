@@ -79,8 +79,16 @@ async function fileRequest({ companyId, conversationId = null, body, channel = n
       });
       requestId = existing.id;
     } else {
+      // A new request. If a previous request of this type on the same
+      // conversation was already sent to Estate, the unique
+      // (company, conversation_id, request_type) key is taken -- so give the new
+      // row its own conversation_id (a suffix) instead of colliding with the
+      // sent one (which would throw a duplicate-key error). getCustomerRequest-
+      // ByConversation matches both the base key and its "#…" suffixes, so the
+      // next correction still finds this new row.
+      const convId = found && conversationId ? `${conversationId}#${Date.now()}` : conversationId;
       const r = await sql.insertCustomerRequest.run({
-        company_id: companyId, conversation_id: conversationId,
+        company_id: companyId, conversation_id: convId,
         request_type: type, customer_name: fields.customer_name || null,
         fields: JSON.stringify(fields),
         channel, contact_phone: contactPhone,

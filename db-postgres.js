@@ -331,7 +331,9 @@ const sql = {
   // shared or guessed. RLS polices the table as well; this is the first line.
   getCustomerRequestByConversation: stmt(
     `SELECT id, fields, estate_status FROM customer_requests
-      WHERE company_id = $1 AND conversation_id = $2 AND request_type = $3
+      WHERE company_id = $1
+        AND (conversation_id = $2 OR conversation_id LIKE $2 || '#%')
+        AND request_type = $3
       ORDER BY id DESC LIMIT 1`,
   ),
   insertCustomerRequest: stmt(

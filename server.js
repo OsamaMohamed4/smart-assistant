@@ -34,6 +34,7 @@ const { router: webhookRoutes, getRecentWebhookAttempts } = require('./routes/we
 const campaignsRoutes = require('./routes/campaigns');
 const evalsRoutes = require('./routes/evals');
 const siteLeads = require('./routes/site-leads');
+const { router: metaWebhookRoutes } = require('./routes/meta-webhook');
 const { startDrainTimer, backfillRecentCalls, refreshCall, recordingLinkFor } = require('./services/call-events');
 const voice = require('./services/voice');
 const { publishCompany } = require('./services/publish/pipeline');
@@ -1051,7 +1052,9 @@ app.post('/api/companies/:id/assistant-chat', requireCompanyAccess, async (req, 
 
 // The provider webhook pipeline lives in routes/webhook.js (verification +
 // inbox) and services/call-events.js (event -> calls row + drain).
+app.use('/webhook/meta', metaWebhookRoutes);
 app.use('/webhook', webhookRoutes);
+
 
 // ─── WhatsApp (LoopChat) ─────────────────────────────────────────
 // LoopChat signs nothing, so the webhook URL itself is the secret: its last

@@ -35,6 +35,7 @@ const campaignsRoutes = require('./routes/campaigns');
 const evalsRoutes = require('./routes/evals');
 const siteLeads = require('./routes/site-leads');
 const { router: metaWebhookRoutes } = require('./routes/meta-webhook');
+const metaWhatsapp = require('./services/whatsapp/meta');
 const { startDrainTimer, backfillRecentCalls, refreshCall, recordingLinkFor } = require('./services/call-events');
 const voice = require('./services/voice');
 const { publishCompany } = require('./services/publish/pipeline');
@@ -2887,6 +2888,37 @@ app.put('/api/companies/:id/whatsapp/token', async (req, res) => {
   await sql.setCompanyLoopchatToken.run({ id: row.id, token: token ? encryptField(token) : null });
   audit(req, 'company.whatsapp_token', `companies/${row.id}`, { set: !!token, channels: channels.length });
   res.json({ hasOwnToken: !!token, channels });
+});
+// Connect the company's WhatsApp number via Meta Embedded Signup (Coexistence).
+// The browser flow returns { code, waba_id, phone_number_id }; we exchange the
+// code for an access token, subscribe our app to the WABA (NO /register — the
+// number stays on the client's WhatsApp Business app), and store the ids + the
+// encrypted token. Write-only: the token is never sent back.
+app.post('/api/companies/:id/whatsapp/connect', async (req, res) => {
+  if (req.user?.role !== 'superadmin') return res.status(403).json({ error: 'forbidden' });
+  const row = await sql.getCompany.get(req.params.id);
+  if (!row) return res.status(404).json({ error: 'not found' });
+  const code = String(req.body?.code || '').trim();
+  const wabaId = String(req.body?.waba_id || '').trim();
+  const phoneNumberId = String(req.body?.phone_number_id || '').trim();
+  if (!code || !wabaId || !phoneNumberId) {
+    return res.status(400).json({ error: 'ناقص: code أو waba_id أو phone_number_id' });
+  }
+  try {
+    const token = await metaWhatsapp.exchangeCode(code);
+    await metaWhatsapp.subscribeApp(wabaId, token);
+    await sql.setCompanyWhatsapp.run({
+      id: row.id,
+      waba_id: wabaId,
+      phone_number_id: phoneNumberId,
+      access_token: encryptField(token),
+    });
+    audit(req, 'company.whatsapp_connect', `companies/${row.id}`, { waba_id: wabaId, phone_number_id: phoneNumberId });
+    res.json({ connected: true, waba_id: wabaId, phone_number_id: phoneNumberId });
+  } catch (e) {
+    logger.error('whatsapp connect failed', { companyId: row.id, err: e.message });
+    res.status(502).json({ error: `تعذّر إكمال الربط مع ميتا: ${e.message}` });
+  }
 });
 
 // ─── Invoices ────────────────────────────────────────────────────

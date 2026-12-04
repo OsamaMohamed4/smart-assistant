@@ -233,6 +233,12 @@ const sql = {
     `UPDATE companies SET estate_token = $1, updated_at = ${NOW} WHERE id = $2`,
     ['token', 'id'],
   ),
+    getCompanyWhatsapp: stmt('SELECT whatsapp_waba_id, whatsapp_phone_number_id, whatsapp_access_token FROM companies WHERE id = $1'),
+  setCompanyWhatsapp: stmt(
+    `UPDATE companies SET whatsapp_waba_id = $1, whatsapp_phone_number_id = $2, whatsapp_access_token = $3, updated_at = ${NOW} WHERE id = $4`,
+    ['waba_id', 'phone_number_id', 'access_token', 'id'],
+  ),
+  getCompanyByWhatsappPhoneId: stmt('SELECT id FROM companies WHERE whatsapp_phone_number_id = $1'),
   updateCompany: stmt(
     `UPDATE companies SET
        name = $1, language = $2, voice_id = $3, phone_number = $4,

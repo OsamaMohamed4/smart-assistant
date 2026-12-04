@@ -8,6 +8,7 @@ import { useToast } from '../components/ui/Toast';
 import { api } from '../lib/api';
 import { cn } from '../lib/utils';
 import { WhatsappBehavior } from '../components/companies/WhatsappBehavior';
+import { ConnectWhatsappMeta } from '../components/companies/ConnectWhatsappMeta';
 
 // WhatsApp per company, through the client's LoopChat account. Superadmin
 // only: the channel is what ties incoming messages to a company, the same way
@@ -192,6 +193,7 @@ export function WhatsappPage() {
             <div className="text-[14px] font-semibold text-ink-900">{company.name}</div>
 
             <TokenField key={companyId} hasOwnToken={hasOwnToken} onSave={saveToken} />
+                        <ConnectWhatsappMeta companyId={companyId} onConnected={() => refreshOverview(companyId)} />
 
             <div>
               <Label>رقم واتساب الشركة</Label>

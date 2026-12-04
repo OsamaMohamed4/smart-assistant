@@ -63,6 +63,9 @@ export const api = {
   whatsappControls  : (companyId) => request(`/api/companies/${companyId}/whatsapp/controls`),
   saveWhatsappControls: (companyId, body) => request(`/api/companies/${companyId}/whatsapp/controls`, { method: 'PUT', body: JSON.stringify(body) }),
   saveCompanyWhatsappToken: (companyId, token) => request(`/api/companies/${companyId}/whatsapp/token`, { method: 'PUT', body: JSON.stringify({ token }) }),
+    // Meta Embedded Signup (Coexistence): the browser flow returns { code,
+  // waba_id, phone_number_id }; the backend exchanges + subscribes.
+  connectWhatsappMeta: (companyId, body) => request(`/api/companies/${companyId}/whatsapp/connect`, { method: 'POST', body: JSON.stringify(body) }),
   // Forgotten password: request a link, check it, set the new password.
   forgotPassword    : (email) => request('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }),
   checkResetLink    : (token) => request(`/api/auth/reset-password?token=${encodeURIComponent(token)}`),

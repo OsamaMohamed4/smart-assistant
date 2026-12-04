@@ -164,22 +164,18 @@ app.use(helmet({
       styleSrc:       ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
       imgSrc:         ["'self'", "data:", "blob:", 'https://www.facebook.com'],
       fontSrc:        ["'self'", "data:", 'https://fonts.gstatic.com'],
-      connectSrc:     ["'self'", 'https://*.in      connectSrc:     ["'self'", 'https://*.ingest.sentry.io', 'https://graph.facebook.com', 'https://www.facebook.com', 'https://connect.facebook.net'],
-                       gest.sentry.io'],
-      // Recordings stream from our own /api/calls/:id/recording proxy, so the
-      // <audio> element only ever loads same-origin bytes.
+      connectSrc:     ["'self'", 'https://*.ingest.sentry.io', 'https://graph.facebook.com', 'https://www.facebook.com', 'https://connect.facebook.net'],
       mediaSrc:       ["'self'", "blob:"],
       workerSrc:      ["'self'", 'blob:'],
       objectSrc:      ["'none'"],
-      frameAncestors: ["'none'"],
       frameSrc:       ["'self'", 'https://www.facebook.com', 'https://staticxx.facebook.com'],
+      frameAncestors: ["'none'"],
       baseUri:        ["'self'"],
       formAction:     ["'self'"],
       upgradeInsecureRequests: process.env.NODE_ENV === 'production' ? [] : null,
     },
   },
   crossOriginEmbedderPolicy: false,
-  // HSTS only meaningful behind HTTPS — auto on by default in helmet; fine.
 }));
 app.use(cookieParser());
 

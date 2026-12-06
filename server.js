@@ -2892,8 +2892,7 @@ app.put('/api/companies/:id/whatsapp/token', async (req, res) => {
 // code for an access token, subscribe our app to the WABA (NO /register — the
 // number stays on the client's WhatsApp Business app), and store the ids + the
 // encrypted token. Write-only: the token is never sent back.
-app.post('/api/companies/:id/whatsapp/connect', async (req, res) => {
-  if (req.user?.role !== 'superadmin') return res.status(403).json({ error: 'forbidden' });
+app.post('/api/companies/:id/whatsapp/connect', requireCompanyAccess, async (req, res) => {
   const row = await sql.getCompany.get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not found' });
   const code = String(req.body?.code || '').trim();

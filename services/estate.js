@@ -410,8 +410,9 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
   const buildings = recordsUnder(inProject, /building/i)
     .filter((b) => b.project_id == null || String(b.project_id) === String(project.id));
   let building = null;
+  let buildingUnmatched = false;                               // true: sent on the project's first building, the real one flagged in the note
   if (buildings.length === 1) [building] = buildings;
-  else {
+  else if (buildings.length) {
     const want = buildingKey(fields.building);
     const wantNum = codeNums(fields.building).at(-1);
     const hits = (want || wantNum != null)
@@ -421,26 +422,28 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
           return wantNum != null && ln != null && ln === wantNum;    // "09" or "الثاني" <-> "مبنى 9/2"
         }))
       : [];
-    if (hits.length !== 1) {
-      return { error: !buildings.length
-        ? `لا يُرسل: لم نجد مباني المشروع «${labelsOf(project)[0]}» في Estate`
-        : fields.building
-          ? `لا يُرسل: لم نطابق المبنى «${fields.building}» مع مباني المشروع في Estate`
-          : `لا يُرسل: لم يحدد العميل المبنى، وفي المشروع ${buildings.length} مبانٍ` };
+    if (hits.length === 1) [building] = hits;
+    else {
+      // The customer's building was not matched to exactly one Estate record.
+      // Do NOT block or interrogate the customer about Estate's own labels: send
+      // the request on the project's first building so it reaches Estate, and
+      // flag the building the customer actually named in the description for the
+      // team to correct in Estate.
+      [building] = buildings;
+      buildingUnmatched = true;
     }
-    [building] = hits;
   }
 
   let unitId = null;
   const unitSaid = codeNums(fields.unit);
-  if (unitSaid.length) {
+  if (building && !buildingUnmatched && unitSaid.length) {
     const inBuilding = listsIn(await maintenanceFormData(cfg, keys, { project_id: project.id, building_id: building.id }, deps));
     const units = recordsUnder(inBuilding, /unit/i)
       .filter((u) => u.building_id == null || String(u.building_id) === String(building.id));
     const hits = units.filter((u) => labelsOf(u).some((l) => numbersIn(l).at(-1) === unitSaid.at(-1)));
     if (hits.length === 1) unitId = hits[0].id;
   }
-  return { projectId: project.id, buildingId: building.id, unitId };
+  return { projectId: project.id, buildingId: building ? building.id : null, unitId, buildingUnmatched };
 }
 
 // For comparing names: Arabic folded, no kashida or diacritics, one space.
@@ -486,15 +489,21 @@ async function maintenanceForm({ request, fields, name, phone, cfg, keys, compan
   if (where.error) return where;
   const form = new URLSearchParams();
   form.set('project_id', String(where.projectId));
-  form.set('building_id', String(where.buildingId));
+  if (where.buildingId != null) form.set('building_id', String(where.buildingId));
   if (where.unitId != null) form.set('unit_id', String(where.unitId));
   form.append('option_id[]', String(issue.optionId));
   if (issue.subOptionId) form.append('sec_option_id[]', String(issue.subOptionId));
   form.set('title', issue.name.slice(0, 100));
+  // When the building the customer named was not matched to one Estate record,
+  // the request still goes (on the project's first building); flag the real
+  // building at the top of the description so the team sets it in Estate.
+  const flag = where.buildingUnmatched
+    ? `⚠️ المبنى حسب العميل: ${fields.building || '—'} — لم يُطابَق في Estate، يرجى تأكيده/تصحيحه.`
+    : '';
   // The customer's own words, then the rest of what was said -- the unit as
   // named when its id was not found, the assistant, the source.
   const extra = buildNote(request, fields, company, { omit: ['maintenance_issue', 'issue_description', ...(where.unitId != null ? ['unit'] : [])] });
-  form.set('description', [fields.issue_description, extra].filter(Boolean).join('\n\n'));
+  form.set('description', [flag, fields.issue_description, extra].filter(Boolean).join('\n\n'));
   if (name) form.set('applicant_name', name);
   form.set('applicant_phone', phone);
   return { form };

@@ -277,6 +277,28 @@ const labelsOf = (rec) => [rec.name, rec.name_text, rec.title, rec.code, rec.pro
   .map(textOf).map((s) => s.trim()).filter(Boolean);
 const numbersIn = (s) => (toLatinDigits(s).match(/\d+/g) || []).map(Number);
 
+// Customers don't speak in codes. Arabic worded numbers (ordinal + cardinal)
+// 1..12 -> a digit, so "الدور الثاني"، "العمارة الثالثة"، "الوحدة الأولى" are
+// understood as people actually say them. Teens are listed first so "الثاني
+// عشر" is not caught by "الثاني".
+const WORD_NUM = [
+  [/الحادي عشر|حادي عشر/, 11],
+  [/الثاني عشر|ثاني عشر/, 12],
+  [/الأول|الاول|أولى|اولى|(?:^|\s)أول|(?:^|\s)اول/, 1],
+  [/الثاني|الثانيه|الثانية|ثاني/, 2],
+  [/الثالث|الثالثه|الثالثة|ثالث/, 3],
+  [/الرابع|الرابعه|الرابعة|رابع/, 4],
+  [/الخامس|الخامسه|الخامسة|خامس/, 5],
+  [/السادس|السادسه|السادسة|سادس/, 6],
+  [/السابع|السابعه|السابعة|سابع/, 7],
+  [/الثامن|الثامنه|الثامنة|ثامن/, 8],
+  [/التاسع|التاسعه|التاسعة|تاسع/, 9],
+  [/العاشر|العاشره|العاشرة|عاشر/, 10],
+];
+const wordNumber = (s) => { const t = String(s || ''); for (const [re, n] of WORD_NUM) if (re.test(t)) return n; return null; };
+// The numbers a customer gave, as digits or, failing that, as words.
+const codeNums = (s) => { const d = numbersIn(s); if (d.length) return d; const w = wordNumber(s); return w != null ? [w] : []; };
+
 // Every list of records in Estate's answer, by the key it came under, nested
 // lists included -- the form data's shape is read, not assumed.
 function listsIn(data) {
@@ -303,7 +325,7 @@ const recordsUnder = (lists, re) => {
 // "مبنى ب", "عمارة A", "B" -> "B". Arabic letters in their abjad order.
 const AR_LETTER = { 'أ': 'A', 'ا': 'A', 'ب': 'B', 'ج': 'C', 'د': 'D', 'ه': 'E', 'هـ': 'E', 'و': 'F' };
 function buildingKey(s) {
-  const t = toLatinDigits(s).replace(/مبنى|المبنى|عمارة|العمارة|بلوك|برج|building|block|tower/gi, '').replace(/[\s\-_.]+/g, ' ').trim();
+  const t = toLatinDigits(s).replace(/المبنى|مبنى|العمارة|عمارة|البرج|برج|بلوك|building|block|tower|رقم|no\.?|#/gi, '').replace(/[\s\-_.]+/g, ' ').trim();
   return (AR_LETTER[t] || t).toUpperCase();
 }
 
@@ -365,7 +387,16 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
       if (normalizedCode) return `${targetLetter}-${targetNum}` === normalizedCode;
       return nums.includes(targetNum) && (!letter || targetLetter === letter);
     }
-    return estateName(l) === plainSaid || (normalizedCode && estateName(l).includes(normalizedCode.toLowerCase()));
+    const name = estateName(l);
+    if (!name) return false;
+    if (name === plainSaid) return true;
+    if (normalizedCode && name.includes(normalizedCode.toLowerCase())) return true;
+    // The district / landmark / partial name, as customers say it ("النهضة"),
+    // when they don't know the code. A unique hit is required below, so a word
+    // that fits two projects is treated as ambiguous, not guessed.
+    if (plainSaid.length >= 3 && name.includes(plainSaid)) return true;
+    if (name.length >= 4 && plainSaid.includes(name)) return true;
+    return false;
   }));
 
   if (matches.length !== 1) {
@@ -382,7 +413,14 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
   if (buildings.length === 1) [building] = buildings;
   else {
     const want = buildingKey(fields.building);
-    const hits = want ? buildings.filter((b) => labelsOf(b).some((l) => buildingKey(l) === want)) : [];
+    const wantNum = codeNums(fields.building).at(-1);
+    const hits = (want || wantNum != null)
+      ? buildings.filter((b) => labelsOf(b).some((l) => {
+          if (want && buildingKey(l) === want) return true;        // letter / exact text (A، ب)
+          const ln = codeNums(l).at(-1);
+          return wantNum != null && ln != null && ln === wantNum;    // "09" or "الثاني" <-> "مبنى 9/2"
+        }))
+      : [];
     if (hits.length !== 1) {
       return { error: !buildings.length
         ? `لا يُرسل: لم نجد مباني المشروع «${labelsOf(project)[0]}» في Estate`
@@ -394,7 +432,7 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
   }
 
   let unitId = null;
-  const unitSaid = numbersIn(fields.unit);
+  const unitSaid = codeNums(fields.unit);
   if (unitSaid.length) {
     const inBuilding = listsIn(await maintenanceFormData(cfg, keys, { project_id: project.id, building_id: building.id }, deps));
     const units = recordsUnder(inBuilding, /unit/i)
@@ -411,8 +449,38 @@ function estateName(s) {
     .replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+// The issue type Estate will accept: the model's choice matched to Estate's
+// closed list. An exact name wins; otherwise the customer's words (type +
+// description) are matched by keyword to a main category; and anything still
+// unmatched falls back to Estate's own «أخرى», so a real maintenance request is
+// never turned away over wording. The customer's full words stay in the
+// description either way.
+const ISSUE_WORDS = [
+  [/كهرب|أفياش|فيش|إنار|انار|إضاء|اضاء|لمب|قاطع|لوح.*كهرب/i, 172],
+  [/سباك|ماسور|مواسير|صرف|مجاري|بيار|خلاط|مرح|سخان|خزان\s*م|تمديد.*مياه|تسرب.*ماء|حمام/i, 124],
+  [/مكيف|تكييف|تبريد|سبليت|سبلت|كونسيلد/i, 94],
+  [/باب|أبواب|نافذ|نوافذ|قفل|أقفال|مفصل|مقبض|انتر\s*كوم|انتركوم|خزائن|دولاب/i, 95],
+  [/دهان|بوي|صبغ|طلاء/i, 96],
+  [/عزل|تسريب|تسرب|رطوب|نز/i, 97],
+  [/بلاط|تبليط|أرضي|سيراميك|رخام|باركي/i, 125],
+  [/مصعد|مصاعد|أسانسير|اسانسير|ليفت/i, 196],
+];
+function resolveIssue(fields) {
+  const exact = EO.MAINTENANCE_BY_NAME.get(String(fields.maintenance_issue || '').trim());
+  if (exact) return exact;
+  const hay = `${fields.maintenance_issue || ''} ${fields.issue_description || ''}`;
+  for (const [re, optionId] of ISSUE_WORDS) {
+    if (re.test(hay)) {
+      const main = EO.MAINTENANCE.find((m) => m.id === optionId);
+      if (main) return { name: main.name, optionId: main.id, subOptionId: null };
+    }
+  }
+  const other = EO.MAINTENANCE.find((m) => m.name === 'أخرى');
+  return other ? { name: other.name, optionId: other.id, subOptionId: null } : null;
+}
+
 async function maintenanceForm({ request, fields, name, phone, cfg, keys, company, deps }) {
-  const issue = EO.MAINTENANCE_BY_NAME.get(fields.maintenance_issue);
+  const issue = resolveIssue(fields);
   if (!issue) return { error: 'لا يُرسل: نوع المشكلة ليس من قائمة الصيانة في Estate' };
   const where = await locateUnit({ cfg, keys, fields, request, deps });
   if (where.error) return where;

@@ -63,4 +63,24 @@ async function subscribeApp(wabaId, accessToken) {
   return true;
 }
 
-module.exports = { exchangeCode, subscribeApp, errText, VERSION };
+// The WABA's phone numbers. Coexistence often does NOT return phone_number_id
+// in the Embedded Signup session (the number is shared asynchronously), so the
+// backend resolves it here from the WABA using the exchanged token, instead of
+// relying on the browser to provide it.
+async function listPhoneNumbers(wabaId, accessToken) {
+  if (!wabaId) throw new Error('waba_id مفقود');
+  if (!accessToken) throw new Error('access token مفقود');
+  let r;
+  try {
+    r = await axios.get(`${base()}/${encodeURIComponent(wabaId)}/phone_numbers`, {
+      timeout: TIMEOUT_MS,
+      headers: { Authorization: `Bearer ${accessToken}` },
+      params: { fields: 'id,display_phone_number,verified_name,code_verification_status' },
+    });
+  } catch (e) {
+    throw new Error(`فشل جلب أرقام الواتساب من الـWABA: ${errText(e)}`);
+  }
+  return Array.isArray(r.data?.data) ? r.data.data : [];
+}
+
+module.exports = { exchangeCode, subscribeApp, listPhoneNumbers, errText, VERSION };

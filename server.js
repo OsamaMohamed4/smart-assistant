@@ -2888,22 +2888,34 @@ app.put('/api/companies/:id/whatsapp/token', async (req, res) => {
   res.json({ hasOwnToken: !!token, channels });
 });
 // Connect the company's WhatsApp number via Meta Embedded Signup (Coexistence).
-// The browser flow returns { code, waba_id, phone_number_id }; we exchange the
-// code for an access token, subscribe our app to the WABA (NO /register — the
-// number stays on the client's WhatsApp Business app), and store the ids + the
-// encrypted token. Write-only: the token is never sent back.
+// The browser flow returns { code, waba_id } and, when Meta provides it,
+// phone_number_id. Coexistence often omits phone_number_id (the number is
+// shared asynchronously), so it is OPTIONAL here: we exchange the code for an
+// access token, subscribe our app to the WABA (NO /register — the number stays
+// on the client's WhatsApp Business app), resolve the phone number from the
+// WABA when the browser didn't supply it, and store the ids + the encrypted
+// token. Write-only: the token is never sent back.
 app.post('/api/companies/:id/whatsapp/connect', requireCompanyAccess, async (req, res) => {
   const row = await sql.getCompany.get(req.params.id);
   if (!row) return res.status(404).json({ error: 'not found' });
   const code = String(req.body?.code || '').trim();
   const wabaId = String(req.body?.waba_id || '').trim();
-  const phoneNumberId = String(req.body?.phone_number_id || '').trim();
-  if (!code || !wabaId || !phoneNumberId) {
-    return res.status(400).json({ error: 'ناقص: code أو waba_id أو phone_number_id' });
+  let phoneNumberId = String(req.body?.phone_number_id || '').trim();
+  if (!code || !wabaId) {
+    return res.status(400).json({ error: 'ناقص: code أو waba_id' });
   }
   try {
     const token = await metaWhatsapp.exchangeCode(code);
     await metaWhatsapp.subscribeApp(wabaId, token);
+    // Coexistence may not return phone_number_id in the signup session —
+    // resolve it from the WABA with the exchanged token.
+    if (!phoneNumberId) {
+      const nums = await metaWhatsapp.listPhoneNumbers(wabaId, token);
+      if (!nums.length) {
+        return res.status(400).json({ error: 'لم نجد رقم واتساب مشاركاً في هذا الحساب (WABA). تأكد أن الرقم تمت مشاركته مع المنصة ثم أعد المحاولة.' });
+      }
+      phoneNumberId = String(nums[0].id || '').trim();
+    }
     await sql.setCompanyWhatsapp.run({
       id: row.id,
       waba_id: wabaId,

@@ -7,9 +7,14 @@ import { api } from '../../lib/api';
 // Connect a company's WhatsApp number to the platform via Meta Embedded Signup
 // v4 with Coexistence: the client links their number WITHOUT removing it from
 // the WhatsApp Business app. The browser gets back a short-lived `code` plus the
-// WABA id + phone-number id (via Session Logging), and hands them to the backend
-// (POST /api/companies/:id/whatsapp/connect), which exchanges the code for a
-// token and subscribes our app to the WABA. No /register is ever called.
+// WABA id (and, when Meta provides it, the phone-number id) and hands them to
+// the backend (POST /api/companies/:id/whatsapp/connect), which exchanges the
+// code for a token, subscribes our app to the WABA, and — when the phone-number
+// id was not provided — resolves it from the WABA. No /register is ever called.
+//
+// Coexistence note: the Embedded Signup session often does NOT return
+// phone_number_id (the number is shared asynchronously), so we require only the
+// code + waba_id here and let the backend fetch the phone number.
 //
 // These three are the platform's OWN Meta app public identifiers (not secrets):
 // the same app onboards every client, which is what makes this multi-tenant.
@@ -57,10 +62,13 @@ export function ConnectWhatsappMeta({ companyId, onConnected }) {
       let data;
       try { data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }
       if (data?.type !== 'WA_EMBEDDED_SIGNUP') return;
-      if (data.event === 'FINISH' && data.data) {
+      // Accept any FINISH* event (FINISH, FINISH_ONLY_WABA,
+      // FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING…) and capture whatever is
+      // present without wiping what a previous event already set.
+      if (typeof data.event === 'string' && data.event.startsWith('FINISH') && data.data) {
         sessionRef.current = {
-          waba_id: data.data.waba_id || data.data.whatsapp_business_account_id || '',
-          phone_number_id: data.data.phone_number_id || '',
+          waba_id: data.data.waba_id || data.data.whatsapp_business_account_id || sessionRef.current.waba_id || '',
+          phone_number_id: data.data.phone_number_id || sessionRef.current.phone_number_id || '',
         };
       }
     };
@@ -76,8 +84,10 @@ export function ConnectWhatsappMeta({ companyId, onConnected }) {
       const code = response?.authResponse?.code;
       if (!code) { push('أُلغي الربط أو لم يكتمل', 'error'); return; }
       const { waba_id, phone_number_id } = sessionRef.current;
-      if (!waba_id || !phone_number_id) {
-        push('لم تصل بيانات الرقم من ميتا (waba_id / phone_number_id). أعد المحاولة.', 'error');
+      // phone_number_id is optional in Coexistence — the backend resolves it
+      // from the WABA when it is missing. Only the WABA id is required here.
+      if (!waba_id) {
+        push('لم يصل معرّف حساب واتساب (waba_id) من ميتا. أعد المحاولة.', 'error');
         return;
       }
       setBusy(true);

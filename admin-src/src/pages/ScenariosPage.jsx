@@ -1352,6 +1352,7 @@ function NameHint() {
 // Readable names for the LLMs the server allows. An id missing here is shown
 // as itself rather than hidden.
 const MODEL_LABELS = {
+  'claude-haiku-4-5': 'Claude Haiku 4.5',
   'gemini-3.5-flash-lite': 'Gemini 3.5 Flash Lite',
   'gemini-3.1-flash-lite': 'Gemini 3.1 Flash Lite',
   'gpt-4.1'     : 'GPT-4.1',
@@ -1412,6 +1413,9 @@ function VoiceSettingsCard({ companyId }) {
       for (const [k, v] of Object.entries(s)) {
         if (opened?.[k] !== v) payload[k] = v;
       }
+      // The model is platform-controlled: only a superadmin may change it, so a
+      // company account never persists a model override (stays on the default).
+      if (!isSuper) delete payload.model;
       if (isSuper && phoneNumberId !== phoneNumberIdSaved) {
         payload.elevenlabsPhoneNumberId = phoneNumberId.trim();
       }
@@ -1481,6 +1485,9 @@ function VoiceSettingsCard({ companyId }) {
           </select>
           <p className="text-[10.5px] text-ink-400 mt-1">يُطبَّق بعد النشر — تأكد أن اسم الوكيل في السيناريو يناسب الصوت.</p>
         </div>
+        {/* Model is platform-controlled. Superadmin picks it; a company
+            account doesn't see it and runs on the platform default (latest). */}
+        {isSuper && (
         <div>
           <Label>الموديل</Label>
           <select value={s.model || ''} onChange={(e) => setS((x) => ({ ...x, model: e.target.value }))}
@@ -1492,6 +1499,7 @@ function VoiceSettingsCard({ companyId }) {
             ))}
           </select>
         </div>
+        )}
         <RangeField label="ثبات الصوت (stability)" value={s.stability ?? 0.55} min={0} max={1} step={0.05} onChange={num('stability')} />
         <RangeField label="حرارة الردود (temperature)" value={s.temperature ?? 0.2} min={0} max={1} step={0.05} onChange={num('temperature')} />
         {/* Replaces the old "streaming latency 0-4" slider, which was a knob on

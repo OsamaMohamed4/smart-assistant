@@ -1053,7 +1053,7 @@ app.post('/api/companies/:id/assistant-chat', requireCompanyAccess, async (req, 
 // inbox) and services/call-events.js (event -> calls row + drain).
 app.use('/webhook/meta', metaWebhookRoutes);
 app.use('/webhook', webhookRoutes);
-
+app.use('/api/v1/integrations/estate/webhook', require('./routes/estate-webhook').router);
 
 // ─── WhatsApp (LoopChat) ─────────────────────────────────────────
 // LoopChat signs nothing, so the webhook URL itself is the secret: its last

@@ -435,15 +435,25 @@ async function locateUnit({ cfg, keys, fields, request, deps }) {
   }
 
   let unitId = null;
-  const unitSaid = codeNums(fields.unit);
-  if (building && !buildingUnmatched && unitSaid.length) {
+  let unitUnmatched = false;                                   // true: sent on the building's first unit, the real one flagged in the note
+  if (building) {
     const inBuilding = listsIn(await maintenanceFormData(cfg, keys, { project_id: project.id, building_id: building.id }, deps));
     const units = recordsUnder(inBuilding, /unit/i)
       .filter((u) => u.building_id == null || String(u.building_id) === String(building.id));
-    const hits = units.filter((u) => labelsOf(u).some((l) => numbersIn(l).at(-1) === unitSaid.at(-1)));
-    if (hits.length === 1) unitId = hits[0].id;
+    const unitSaid = codeNums(fields.unit);
+    if (!buildingUnmatched && unitSaid.length) {
+      const hits = units.filter((u) => labelsOf(u).some((l) => numbersIn(l).at(-1) === unitSaid.at(-1)));
+      if (hits.length === 1) unitId = hits[0].id;
+    }
+    // Estate's maintenance form requires a unit to file the request against.
+    // When the customer gave no unit, an unknown label, or it's a villa, fall
+    // back to the building's first unit so the ticket still reaches Estate, and
+    // flag the unit the customer actually named in the description for the team
+    // to correct -- the same policy as buildingUnmatched above. A real
+    // maintenance request is never turned away for a label the customer can't know.
+    if (unitId == null && units.length) { unitId = units[0].id; unitUnmatched = true; }
   }
-  return { projectId: project.id, buildingId: building ? building.id : null, unitId, buildingUnmatched };
+  return { projectId: project.id, buildingId: building ? building.id : null, unitId, buildingUnmatched, unitUnmatched };
 }
 
 // For comparing names: Arabic folded, no kashida or diacritics, one space.
@@ -497,12 +507,15 @@ async function maintenanceForm({ request, fields, name, phone, cfg, keys, compan
   // When the building the customer named was not matched to one Estate record,
   // the request still goes (on the project's first building); flag the real
   // building at the top of the description so the team sets it in Estate.
-  const flag = where.buildingUnmatched
-    ? `⚠️ المبنى حسب العميل: ${fields.building || '—'} — لم يُطابَق في Estate، يرجى تأكيده/تصحيحه.`
-    : '';
-  // The customer's own words, then the rest of what was said -- the unit as
-  // named when its id was not found, the assistant, the source.
-  const extra = buildNote(request, fields, company, { omit: ['maintenance_issue', 'issue_description', ...(where.unitId != null ? ['unit'] : [])] });
+  const flags = [];
+  if (where.buildingUnmatched) flags.push(`⚠️ المبنى حسب العميل: ${fields.building || '—'} — لم يُطابَق في Estate، يرجى تأكيده/تصحيحه.`);
+  if (where.unitUnmatched) flags.push(`⚠️ الوحدة حسب العميل: ${fields.unit || '—'} — لم تُطابَق في Estate، رُفع البلاغ على وحدة مبدئية، يرجى تأكيدها/تصحيحها.`);
+  const flag = flags.join('\n');
+  // The customer's own words, then the rest of what was said. The unit as named
+  // stays in the note unless its real Estate id was matched (a fallback unit is
+  // not the customer's, so keep theirs visible for the team).
+  const unitMatched = where.unitId != null && !where.unitUnmatched;
+  const extra = buildNote(request, fields, company, { omit: ['maintenance_issue', 'issue_description', ...(unitMatched ? ['unit'] : [])] });
   form.set('description', [flag, fields.issue_description, extra].filter(Boolean).join('\n\n'));
   if (name) form.set('applicant_name', name);
   form.set('applicant_phone', phone);

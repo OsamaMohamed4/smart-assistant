@@ -599,9 +599,9 @@ function buildAgentConfig({
         disable_first_message_interruptions: !interruptibleGreeting,
         prompt: {
           prompt     : prompt,
-          llm        : resolveLlm(model),
+          // llm managed only in ElevenLabs - not sent, so publish never overwrites it
           temperature,
-          max_tokens : maxTokens,
+          // max_tokens managed only in ElevenLabs - not sent
           timezone   : AGENT_TIMEZONE,
           built_in_tools: builtInTools,
           ...(toolIds.length ? { tool_ids: toolIds } : {}),
@@ -616,7 +616,7 @@ function buildAgentConfig({
         // Only the expressive model line reacts to this; the others store it
         // and ignore it, so sending it unconditionally keeps publish
         // authoritative without branching on the model name.
-        expressive_mode : !!expressiveMode,
+        // expressive_mode managed only in ElevenLabs - not sent
       },
       asr: { quality: 'high' },
       turn: {

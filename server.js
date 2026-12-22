@@ -484,6 +484,11 @@ app.post('/api/v1/agent/chat', agentLimiter, validate({ body: schemas.agentChatB
   });
 });
 
+// Estate webhook (Estate → Masar): mounted BEFORE the global requireAuth so
+// Estate can POST without a dashboard session. It authenticates itself via the
+// X-Webhook-Secret header (see routes/estate-webhook.js).
+app.use('/api/v1/integrations/estate/webhook', require('./routes/estate-webhook').router);
+
 // Everything else under /api/ requires authentication.
 app.use('/api', requireAuth);
 
@@ -1053,7 +1058,6 @@ app.post('/api/companies/:id/assistant-chat', requireCompanyAccess, async (req, 
 // inbox) and services/call-events.js (event -> calls row + drain).
 app.use('/webhook/meta', metaWebhookRoutes);
 app.use('/webhook', webhookRoutes);
-app.use('/api/v1/integrations/estate/webhook', require('./routes/estate-webhook').router);
 
 // ─── WhatsApp (LoopChat) ─────────────────────────────────────────
 // LoopChat signs nothing, so the webhook URL itself is the secret: its last

@@ -777,11 +777,18 @@ const sql = {
      VALUES ($1, $2, $3, $4, $5) RETURNING id`,
     ['campaign_id', 'company_id', 'phone', 'name', 'variables'],
   ),
+  // Hold a just-inserted contact until `not_before` (ISO-8601 UTC); used for the
+  // Estate callback delay. NULL = dial immediately.
+  setContactNotBefore: stmt(
+    `UPDATE campaign_contacts SET not_before = $1 WHERE id = $2`,
+    ['not_before', 'id'],
+  ),
   listCampaignContacts: stmt(`SELECT * FROM campaign_contacts WHERE campaign_id = $1 ORDER BY id ASC LIMIT $2`),
   campaignContactStats: stmt(`
     SELECT status, COUNT(*)::int AS n FROM campaign_contacts WHERE campaign_id = $1 GROUP BY status`),
   pickPendingContacts: stmt(`
-    SELECT * FROM campaign_contacts WHERE campaign_id = $1 AND status = 'pending' ORDER BY id ASC LIMIT $2`),
+    SELECT * FROM campaign_contacts WHERE campaign_id = $1 AND status = 'pending'
+       AND (not_before IS NULL OR not_before <= $2) ORDER BY id ASC LIMIT $3`),
   countCallingContacts: stmt(`
     SELECT COUNT(*)::int AS n FROM campaign_contacts WHERE campaign_id = $1 AND status = 'calling'`),
   countRemainingContacts: stmt(`

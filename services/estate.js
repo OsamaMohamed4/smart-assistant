@@ -93,6 +93,15 @@ function settingsOf(company) {
     letter: LETTER.test(letter) ? letter : letterFromList(e.projects),
     // Interest went before the other two existed, so it stays on unless turned off.
     scopes: { interest: e.interest !== false, rental: e.rental === true, maintenance: e.maintenance === true },
+    // Estate → Masar outbound callback (webhook-triggered). OFF unless turned on
+    // per company; delay defaults to 15 min; a dedicated prompt overrides the
+    // agent's prompt for these calls only.
+    autoContact: e.autoContact === true,
+    callbackDelayMin: (() => {
+      const n = Number(e.callbackDelayMin);
+      return Number.isFinite(n) && n >= 0 ? Math.min(Math.round(n), 1440) : 15;
+    })(),
+    callbackPrompt: String(e.callbackPrompt || '').slice(0, 8000),
   };
 }
 
@@ -553,7 +562,7 @@ const accepted = (r) => r.status >= 200 && r.status < 300 && r.data?.status !== 
 // U+2066-9), zero-width characters, a BOM, non-breaking spaces, a line break,
 // quotes around it -- and sometimes the word "Bearer". Any of them makes
 // Estate answer "header api-key is missing or not correct". A key has none.
-const HIDDEN = /[​-‏‪-‮⁠-﻿ ]/g;
+const HIDDEN = /[--- ]/g;
 function cleanKey(token) {
   const QUOTES = /^["'`«»\s]+|["'`«»\s]+$/g;
   return String(token || '').replace(HIDDEN, '').replace(QUOTES, '')
@@ -896,7 +905,15 @@ function validateSettings(body, { hasToken, hasSecret = false }) {
   if (enabled && (rental || maintenance) && !hasSecret) {
     return { error: 'التأجير والصيانة يحتاجان المفتاح السري (x-secret-key): احفظه أولاً' };
   }
-  return { estate: { url, platform: platform || null, enabled, letter: letter || null, interest, rental, maintenance } };
+  // Estate outbound-callback settings.
+  const autoContact = b.autoContact === true;
+  const rawDelay = Number(b.callbackDelayMin);
+  const callbackDelayMin = Number.isFinite(rawDelay) && rawDelay >= 0 ? Math.min(Math.round(rawDelay), 1440) : 15;
+  const callbackPrompt = String(b.callbackPrompt || '').trim().slice(0, 8000);
+  if (autoContact && !enabled) {
+    return { error: 'لتفعيل الاتصال التلقائي: فعّل تكامل Estate أولاً' };
+  }
+  return { estate: { url, platform: platform || null, enabled, letter: letter || null, interest, rental, maintenance, autoContact, callbackDelayMin, callbackPrompt: callbackPrompt || null } };
 }
 
 module.exports = {

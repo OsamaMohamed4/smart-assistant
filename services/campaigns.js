@@ -167,7 +167,7 @@ async function tickCampaign(campaign) {
     return done('no_number');
   }
 
-  const contacts = await sql.pickPendingContacts.all(campaign.id, slots);
+  const contacts = await sql.pickPendingContacts.all(campaign.id, utcStamp(), slots);
   let placed = 0;
   let dailyCapHit = false;
   for (const contact of contacts) {

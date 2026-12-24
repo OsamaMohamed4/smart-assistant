@@ -528,6 +528,7 @@ CREATE TABLE IF NOT EXISTS campaign_contacts (
   last_attempt_at TEXT,
   call_id         TEXT,
   last_error      TEXT,
+  not_before      TEXT,
   created_at      TEXT DEFAULT ${NOW_TEXT}
 );
 CREATE INDEX IF NOT EXISTS idx_cc_campaign_status ON campaign_contacts(campaign_id, status);

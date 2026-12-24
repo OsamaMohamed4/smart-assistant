@@ -437,6 +437,7 @@ runMigration(23, 'create_campaigns', `
     last_attempt_at TEXT,
     call_id         TEXT,
     last_error      TEXT,
+    not_before      TEXT,
     created_at      TEXT DEFAULT (datetime('now'))
   );
   CREATE INDEX IF NOT EXISTS idx_cc_campaign_status ON campaign_contacts(campaign_id, status);
@@ -1802,6 +1803,9 @@ const sql = {
     INSERT INTO campaign_contacts (campaign_id, company_id, phone, name, variables)
     VALUES (@campaign_id, @company_id, @phone, @name, @variables)
   `),
+  setContactNotBefore: db.prepare(`
+    UPDATE campaign_contacts SET not_before = @not_before WHERE id = @id
+  `),
   listCampaignContacts: db.prepare(`
     SELECT * FROM campaign_contacts WHERE campaign_id = ? ORDER BY id ASC LIMIT ?
   `),
@@ -1809,7 +1813,8 @@ const sql = {
     SELECT status, COUNT(*) AS n FROM campaign_contacts WHERE campaign_id = ? GROUP BY status
   `),
   pickPendingContacts: db.prepare(`
-    SELECT * FROM campaign_contacts WHERE campaign_id = ? AND status = 'pending' ORDER BY id ASC LIMIT ?
+    SELECT * FROM campaign_contacts WHERE campaign_id = ? AND status = 'pending'
+       AND (not_before IS NULL OR not_before <= ?) ORDER BY id ASC LIMIT ?
   `),
   countCallingContacts: db.prepare(`
     SELECT COUNT(*) AS n FROM campaign_contacts WHERE campaign_id = ? AND status = 'calling'

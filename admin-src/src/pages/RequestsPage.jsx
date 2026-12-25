@@ -376,7 +376,7 @@ export function RequestsPage({ user, pinnedCompanyId }) {
 function EstateCard({ companyId, onChange }) {
   const { push } = useToast();
   const [s, setS] = useState(null);
-  const [form, setForm] = useState({ url: '', platform: '', enabled: false, letter: '', interest: true, rental: false, maintenance: false });
+  const [form, setForm] = useState({ url: '', platform: '', enabled: false, letter: '', interest: true, rental: false, maintenance: false, autoContact: false, callbackDelayMin: 15, callbackPrompt: '' });
   const [token, setToken] = useState('');
   const [systemKey, setSystemKey] = useState('');
   const [secret, setSecret] = useState('');
@@ -392,6 +392,7 @@ function EstateCard({ companyId, onChange }) {
         url: r.url || '', platform: r.platform || '', enabled: !!r.enabled,
         letter: r.letter || '',
         interest: r.scopes?.interest !== false, rental: !!r.scopes?.rental, maintenance: !!r.scopes?.maintenance,
+        autoContact: !!r.autoContact, callbackDelayMin: r.callbackDelayMin ?? 15, callbackPrompt: r.callbackPrompt || '',
       });
       if (!r.enabled) setOpen(true);
     } else {
@@ -576,6 +577,37 @@ function EstateCard({ companyId, onChange }) {
                 {label}{needsSecret && !s.hasSecret ? ' (تحتاج المفتاح السري)' : ''}
               </label>
             ))}
+          </div>
+
+          {/* Estate → Masar: الاتصال التلقائي بالعملاء اللي يرسلهم Estate */}
+          <div className="rounded-xl border border-ink-100 p-4 space-y-3">
+            <div>
+              <span className="block text-[13px] font-semibold text-ink-900">الاتصال التلقائي بعملاء Estate</span>
+              <span className="block text-[12px] text-ink-500 mt-0.5">حين يرسل Estate عميلاً مهتمّاً، يتصل به الوكيل تلقائياً بعد مدة التأخير.</span>
+            </div>
+            <label className={cn('flex items-start gap-3', form.enabled ? 'cursor-pointer' : 'opacity-50')}>
+              <input type="checkbox" className="mt-1 w-4 h-4 accent-brand-600" checked={form.autoContact} disabled={!form.enabled}
+                onChange={(e) => setForm((f) => ({ ...f, autoContact: e.target.checked }))} />
+              <span>
+                <span className="block text-[13px] font-medium text-ink-900">تفعيل الاتصال التلقائي</span>
+                <span className="block text-[12px] text-ink-500 mt-0.5">يحتاج تفعيل ربط Estate أعلاه.</span>
+              </span>
+            </label>
+            <div>
+              <label className="block text-[12px] font-medium text-ink-700 mb-1">التأخير قبل الاتصال (دقائق)</label>
+              <input type="number" min={0} max={1440} dir="ltr" value={form.callbackDelayMin}
+                onChange={(e) => setForm((f) => ({ ...f, callbackDelayMin: e.target.value === '' ? '' : Number(e.target.value) }))}
+                className={cn(input, 'w-28 font-mono text-[13px]')} />
+              <p className="mt-1 text-[11.5px] text-ink-500">يتصل الوكيل بعد هذه المدة من استلام العميل. الافتراضي ١٥ دقيقة.</p>
+            </div>
+            <div>
+              <label className="block text-[12px] font-medium text-ink-700 mb-1">برومت مكالمات Estate (اختياري)</label>
+              <textarea rows={5} value={form.callbackPrompt} maxLength={8000}
+                onChange={(e) => setForm((f) => ({ ...f, callbackPrompt: e.target.value }))}
+                placeholder="برومت خاص بالمكالمات الصادرة لعملاء Estate. إن تُرك فارغاً يُستخدم برومت الوكيل الافتراضي."
+                className={cn(input, 'h-auto py-2 leading-relaxed')} />
+              <p className="mt-1 text-[11.5px] text-ink-500">يُستخدم بدل برومت الوكيل في مكالمات Estate الصادرة فقط.</p>
+            </div>
           </div>
 
           {check && [check, ...(check.more || [])].map((c, i) => (

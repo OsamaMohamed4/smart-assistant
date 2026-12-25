@@ -1846,6 +1846,7 @@ app.get('/api/companies/:id/estate', requireSuperadmin, async (req, res) => {
   const systemKeyHint = row?.estate_system_key ? estate.keyHint(decryptField(row.estate_system_key)) : null;
   res.json({
     url: s.url, platform: s.platform, enabled: s.enabled, letter: s.letter, scopes: s.scopes,
+    autoContact: s.autoContact, callbackDelayMin: s.callbackDelayMin, callbackPrompt: s.callbackPrompt,
     hasToken: !!stored, keyHint, hasSecret: !!row?.estate_secret, secretHint,
     hasSystemKey: !!row?.estate_system_key, systemKeyHint,
   });
@@ -1868,7 +1869,7 @@ app.put('/api/companies/:id/estate', requireSuperadmin, async (req, res) => {
     interest: v.estate.interest, rental: v.estate.rental, maintenance: v.estate.maintenance,
   });
   const s = estate.settingsOf({ settings: { estate: v.estate } });
-  res.json({ url: s.url, platform: s.platform, enabled: s.enabled, letter: s.letter, scopes: s.scopes, hasToken, hasSecret });
+  res.json({ url: s.url, platform: s.platform, enabled: s.enabled, letter: s.letter, scopes: s.scopes, autoContact: s.autoContact, callbackDelayMin: s.callbackDelayMin, callbackPrompt: s.callbackPrompt, hasToken, hasSecret });
 });
 
 // The x-api-key Estate issued for its system endpoints, where it is not the

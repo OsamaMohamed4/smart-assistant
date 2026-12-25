@@ -108,8 +108,15 @@ async function placeCall(company, campaign, contact) {
   const firstMessage = require('../companies').fillGlobals(
     activeScenario?.first_message || null, company);
 
+  // Estate callbacks carry a dedicated system prompt in their variables; it
+  // overrides the agent's published prompt for this call only, and is sent as a
+  // prompt override (not as a dynamic variable).
+  const promptOverride = typeof vars.estate_callback_prompt === 'string' && vars.estate_callback_prompt.trim()
+    ? vars.estate_callback_prompt
+    : null;
+  if (promptOverride) delete vars.estate_callback_prompt;
   return voice.startOutboundCall({
-    company, toNumber: dialNumber, variables: vars, firstMessage,
+    company, toNumber: dialNumber, variables: vars, firstMessage, promptOverride,
   });
 }
 

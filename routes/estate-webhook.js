@@ -200,7 +200,9 @@ async function createLeadCampaign(company, body) {
     created_by     : 'estate-webhook',
   });
   const campaignId = Number(insert.lastInsertRowid);
-  await sql.insertCampaignContact.run({
+  const estate = require('../services/estate');
+  const cfg = estate.settingsOf(company);
+  const contactInsert = await sql.insertCampaignContact.run({
     campaign_id: campaignId,
     company_id : company.id,
     phone      : encryptField(phone),
@@ -209,8 +211,19 @@ async function createLeadCampaign(company, body) {
       source               : 'estate',
       estate_request_id    : requestId,
       estate_request_status: requestStatus(body),
+      // The dedicated prompt for Estate callbacks, when the company set one. The
+      // outbound call uses it instead of the agent's default (wired in stage 3).
+      ...(cfg.callbackPrompt ? { estate_callback_prompt: cfg.callbackPrompt } : {}),
     }),
   });
+  // Hold the first dial until callbackDelayMin minutes from now (default 15), so
+  // the customer isn't called the instant Estate sends the lead.
+  const contactId = Number(contactInsert?.lastInsertRowid);
+  const delayMin = Number(cfg.callbackDelayMin) || 0;
+  if (contactId && delayMin > 0) {
+    const notBefore = new Date(Date.now() + delayMin * 60 * 1000).toISOString();
+    await sql.setContactNotBefore.run({ not_before: notBefore, id: contactId });
+  }
   await sql.startCampaign.run(campaignId);
   return campaignId;
 }
@@ -259,11 +272,14 @@ async function handleEstateLead(body) {
   }
 
   const estate = require('../services/estate');
-  if (!estate.settingsOf(company).enabled) {
+  const estateCfg = estate.settingsOf(company);
+  if (!estateCfg.enabled) {
     console.log('[estate-webhook] Estate integration off for company — stored only', companyId);
     return;
   }
-  if (!autoContactAllowed(companyId)) {
+  // Auto-contact is gated by the per-company toggle (the dashboard button), OR —
+  // for backward compatibility — the legacy ESTATE_AUTO_CONTACT env switch.
+  if (!estateCfg.autoContact && !autoContactAllowed(companyId)) {
     console.log('[estate-webhook] auto-contact disabled — stored only', { companyId, requestId });
     return;
   }

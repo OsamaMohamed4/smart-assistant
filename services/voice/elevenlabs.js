@@ -1142,7 +1142,7 @@ async function bindPhoneNumber(company) {
 // ─── Outbound ─────────────────────────────────────────────────────
 // The request body, built apart from sending it so its shape can be checked
 // without a network.
-function outboundCallBody({ company, toNumber, variables = {}, firstMessage = null, voiceId = null }) {
+function outboundCallBody({ company, toNumber, variables = {}, firstMessage = null, voiceId = null, promptOverride = null }) {
   const clientData = {};
   // company_id travels as a dynamic variable for observability only. The
   // webhook path never trusts it — see resolveCompanyForEvent.
@@ -1153,6 +1153,12 @@ function outboundCallBody({ company, toNumber, variables = {}, firstMessage = nu
     // Requires platform_settings.overrides.…first_message = true, which
     // buildAgentConfig sets on every sync.
     override.agent = { first_message: firstMessage };
+  }
+  if (promptOverride) {
+    // A per-call system prompt (e.g. the Estate-callback prompt), used instead
+    // of the agent's published prompt. Requires overrides.agent.prompt.prompt =
+    // true, which buildAgentConfig sets on every sync.
+    override.agent = { ...(override.agent || {}), prompt: { prompt: promptOverride } };
   }
   if (voiceId) {
     // Same requirement for overrides.tts.voice_id, also set on every sync. It
@@ -1173,7 +1179,7 @@ function outboundCallBody({ company, toNumber, variables = {}, firstMessage = nu
  * Place a call through the company's OWN imported number, so the customer sees
  * the company's real DID and the leg routes back through their 3CX trunk.
  */
-async function startOutboundCall({ company, toNumber, variables = {}, firstMessage = null, voiceId = null }) {
+async function startOutboundCall({ company, toNumber, variables = {}, firstMessage = null, voiceId = null, promptOverride = null }) {
   if (!company.agentId) {
     const err = new Error('company has no agent'); err.code = 'NOT_PUBLISHED'; throw err;
   }
@@ -1185,7 +1191,7 @@ async function startOutboundCall({ company, toNumber, variables = {}, firstMessa
   }
 
   const r = await post('/v1/convai/sip-trunk/outbound-call',
-    outboundCallBody({ company, toNumber, variables, firstMessage, voiceId }));
+    outboundCallBody({ company, toNumber, variables, firstMessage, voiceId, promptOverride }));
 
   const d = r.data || {};
   if (d.success === false) {

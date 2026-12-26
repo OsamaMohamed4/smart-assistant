@@ -186,7 +186,7 @@ async function nextNumber(deps, now = new Date()) {
 }
 
 /** Issue a month's invoice (once), returning the stored row. */
-async function issueInvoice(company, month, deps, { actor = null, scope = 'full' } = {}) {
+async function issueInvoice(company, month, deps, { actor = null, scope = 'full', issueDate = null } = {}) {
   const key = monthKey(month, scope);
   const existing = await deps.sql.getInvoiceForMonth.get(company.id, key);
   if (existing) return { invoice: existing, existed: true };
@@ -195,7 +195,7 @@ async function issueInvoice(company, month, deps, { actor = null, scope = 'full'
   const seller = await billingProfile(deps);
   for (let attempt = 0; attempt < 3; attempt++) {
     const number = await nextNumber(deps);
-    const snapshot = { ...built.invoice, number, issueDate: saudiToday(), seller };
+    const snapshot = { ...built.invoice, number, issueDate: issueDate || saudiToday(), seller };
     const r = await deps.sql.insertInvoice.run({
       company_id: company.id, number, month: key,
       subtotal: snapshot.computed.subtotal, vat: snapshot.computed.vat, total: snapshot.computed.total,
@@ -379,7 +379,55 @@ async function monthlyRun(deps, now = new Date(), { siteUrl = null } = {}) {
   return { month, done };
 }
 
+// The issue date a re-issued invoice carries: the 25th of the month AFTER the
+// billing month, matching the monthly auto-issue schedule (previous month,
+// issued on the 25th).
+function reissueIssueDate(month) {
+  const [y, m] = String(month).split('-').map(Number);
+  return new Date(Date.UTC(y, m, 25)).toISOString().slice(0, 10);
+}
+
+/**
+ * Re-issue a past month under the current rules: the existing combined invoice
+ * becomes the calls (voice) invoice in the new split format, dated the 25th,
+ * and a separate WhatsApp invoice is issued alongside it when the contract has
+ * a package. Brings old combined invoices onto the calls/WhatsApp split.
+ */
+async function reissueMonth(company, month, deps, { actor = null } = {}) {
+  const issueDate = reissueIssueDate(month);
+  const c = contractOf(company);
+  // The calls (voice) invoice in the new format — WhatsApp excluded.
+  const voice = await buildInvoice(company, month, deps, { scope: 'full' });
+  if (voice.error) return voice;
+  const seller = await billingProfile(deps);
+  const existing = await deps.sql.getInvoiceForMonth.get(company.id, monthKey(month, 'full'));
+  let voiceRow;
+  if (existing) {
+    // Overwrite the old combined invoice in place: keep its number, replace its
+    // body with the voice-only snapshot, and date it the 25th.
+    const snapshot = { ...voice.invoice, number: existing.number, issueDate, seller };
+    await deps.sql.updateInvoiceSnapshot.run({
+      id: existing.id,
+      subtotal: snapshot.computed.subtotal, vat: snapshot.computed.vat, total: snapshot.computed.total,
+      data: JSON.stringify(snapshot), status: 'issued',
+    });
+    voiceRow = await deps.sql.getInvoice.get(existing.id);
+  } else {
+    const issued = await issueInvoice(company, month, deps, { actor, scope: 'full', issueDate });
+    if (issued.error) return issued;
+    voiceRow = issued.invoice;
+  }
+  // The WhatsApp invoice, when the contract has a package. Its own key
+  // (month-wa) is free on an old combined invoice, so it is issued fresh.
+  let waRow = null;
+  if (waBilling.termsOf(c)) {
+    const wa = await issueInvoice(company, month, deps, { actor, scope: 'whatsapp', issueDate });
+    if (!wa.error) waRow = wa.invoice;
+  }
+  return { voice: voiceRow, whatsapp: waRow, issueDate };
+}
+
 module.exports = {
   scopeOf, monthKey, contractOf, validateContract, billingProfile, validateProfile, buildInvoice, issueInvoice, sendInvoice,
-  renderInvoiceHtml, renderInvoiceText, monthlyRun, previousSaudiMonth, saudiDayStart, monthLabel, nextNumber, arDate,
+  renderInvoiceHtml, renderInvoiceText, monthlyRun, reissueMonth, previousSaudiMonth, saudiDayStart, monthLabel, nextNumber, arDate,
 };

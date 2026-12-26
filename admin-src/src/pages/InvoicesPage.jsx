@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Receipt, Send, FileText, Mail, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Receipt, Send, FileText, Mail, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -99,6 +99,9 @@ function InvoiceTable({ list, onResend }) {
                   <div className="flex items-center justify-end gap-1.5">
                     <Button size="sm" variant="secondary" onClick={() => open(`/api/invoices/${inv.id}/html`)}>
                       <FileText className="w-3.5 h-3.5" /> عرض
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => open(`/api/invoices/${inv.id}/html?print=1`)}>
+                      <Download className="w-3.5 h-3.5" /> تحميل PDF
                     </Button>
                     {onResend && (
                       <Button size="sm" variant="secondary" onClick={() => onResend(inv)}>

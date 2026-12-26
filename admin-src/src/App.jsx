@@ -23,6 +23,7 @@ import { WhatsappPage } from './pages/WhatsappPage';
 import { WhatsappBehaviorPage } from './pages/WhatsappBehaviorPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { SiteLeadsPage } from './pages/SiteLeadsPage';
+import { EstateCallsPage } from './pages/EstateCallsPage';
 import { ToastProvider } from './components/ui/Toast';
 import { api, setUnauthenticatedHandler } from './lib/api';
 
@@ -173,10 +174,10 @@ function AdminShell({ user, tab, setTab, onLogout, pinnedCompanyId, onUserChange
   // 'usage' too: a client sees their own consumption, the server pins it.
   // 'site-leads' is platform-only: superadmin on /admin, never a client.
   const allowedTabs = isWorkspace
-    ? new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'companies', 'wabehavior', 'sessions', 'requests', 'campaigns', 'usage', 'invoices'])
+    ? new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'companies', 'wabehavior', 'sessions', 'requests', 'campaigns', 'estate-calls', 'usage', 'invoices'])
     : isSuper
-      ? new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'companies', 'clients', 'whatsapp', 'sessions', 'requests', 'campaigns', 'usage', 'invoices', 'audit', 'site-leads'])
-      : new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'sessions', 'requests', 'campaigns', 'usage', 'invoices', 'wabehavior']);
+      ? new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'companies', 'clients', 'whatsapp', 'sessions', 'requests', 'campaigns', 'estate-calls', 'usage', 'invoices', 'audit', 'site-leads'])
+      : new Set(['dashboard', 'scenarios', 'knowledge', 'profile', 'capabilities', 'playground', 'sessions', 'requests', 'campaigns', 'estate-calls', 'usage', 'invoices', 'wabehavior']);
   const activeTab = allowedTabs.has(tab) ? tab : 'dashboard';
 
   // A full page load, not a re-render: every page holds state for the company
@@ -225,6 +226,7 @@ function AdminShell({ user, tab, setTab, onLogout, pinnedCompanyId, onUserChange
         {activeTab === 'sessions'  && <SessionsPage user={user} pinnedCompanyId={pinnedCompanyId} />}
         {activeTab === 'requests'  && <RequestsPage user={user} pinnedCompanyId={pinnedCompanyId} />}
         {activeTab === 'campaigns' && <CampaignsPage user={user} pinnedCompanyId={pinnedCompanyId} />}
+        {activeTab === 'estate-calls' && <EstateCallsPage user={user} pinnedCompanyId={pinnedCompanyId} />}
         {activeTab === 'usage'     && <UsagePage pinnedCompanyId={pinnedCompanyId} />}
         {activeTab === 'invoices'  && <InvoicesPage user={user} pinnedCompanyId={pinnedCompanyId} />}
         {activeTab === 'audit'     && isSuper && !isWorkspace && <AuditPage />}

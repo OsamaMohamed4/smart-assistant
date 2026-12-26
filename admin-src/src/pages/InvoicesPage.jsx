@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Receipt, Send, FileText, Mail, AlertTriangle, CheckCircle2, Download } from 'lucide-react';
+import { Receipt, Send, FileText, Mail, AlertTriangle, CheckCircle2, Download, RefreshCw } from 'lucide-react';
 import { TopBar } from '../components/layout/TopBar';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -202,6 +202,17 @@ function AdminInvoices() {
     finally { setBusy(''); }
   };
 
+  const reissue = async () => {
+    if (!confirm(`إعادة إصدار فواتير ${months.find((m) => m.value === month)?.label} بالصيغة الجديدة (مكالمات + واتساب) بتاريخ 25؟ الفاتورة القديمة المجمّعة تتحوّل إلى فاتورة مكالمات، وتُضاف فاتورة واتساب منفصلة.`)) return;
+    setBusy('reissue');
+    try {
+      const r = await api.reissueInvoice(companyId, month);
+      push(`تمت إعادة الإصدار: مكالمات ${r.voice?.number || ''}${r.whatsapp ? ` + واتساب ${r.whatsapp.number}` : ''}`, 'success');
+      loadList(); loadPreview();
+    } catch (e) { push(e.message, 'error'); }
+    finally { setBusy(''); }
+  };
+
   const resend = async (inv) => {
     try {
       await api.resendInvoice(inv.id);
@@ -258,6 +269,14 @@ function AdminInvoices() {
                 <Button variant="secondary" onClick={() => open(`/api/companies/${companyId}/invoices/preview.html?month=${month}`)}>
                   <FileText className="w-3.5 h-3.5" /> معاينة الفاتورة
                 </Button>
+                <Button variant="secondary" onClick={() => open(`/api/companies/${companyId}/invoices/preview.html?month=${month}&scope=full&print=1`)}>
+                  <Download className="w-3.5 h-3.5" /> تحميل فاتورة المكالمات
+                </Button>
+                {c.whatsapp && (
+                  <Button variant="secondary" onClick={() => open(`/api/companies/${companyId}/invoices/preview.html?month=${month}&scope=whatsapp&print=1`)}>
+                    <Download className="w-3.5 h-3.5" /> تحميل فاتورة واتساب
+                  </Button>
+                )}
                 {preview.issued ? (
                   <span className="text-[12.5px] text-ink-600">صدرت لهذا الشهر برقم <span className="font-mono" dir="ltr">{preview.issued.number}</span></span>
                 ) : (
@@ -265,6 +284,9 @@ function AdminInvoices() {
                     <Send className="w-3.5 h-3.5" /> إصدار وإرسال
                   </Button>
                 )}
+                <Button variant="secondary" onClick={reissue} loading={busy === 'reissue'}>
+                  <RefreshCw className="w-3.5 h-3.5" /> إعادة إصدار بالصيغة الجديدة
+                </Button>
               </div>
             </>
           ) : (

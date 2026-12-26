@@ -988,6 +988,12 @@ const sql = {
     ['company_id', 'number', 'month', 'subtotal', 'vat', 'total', 'data', 'status', 'created_by'],
   ),
   getInvoice: stmt(`SELECT * FROM invoices WHERE id = $1`),
+  // Overwrite an invoice's body in place (re-issue): keep number + month.
+  updateInvoiceSnapshot: stmt(
+    `UPDATE invoices SET subtotal = $1, vat = $2, total = $3, data = $4, status = $5, updated_at = ${NOW}
+      WHERE id = $6`,
+    ['subtotal', 'vat', 'total', 'data', 'status', 'id'],
+  ),
   getInvoiceForMonth: stmt(`SELECT * FROM invoices WHERE company_id = $1 AND month = $2`),
   listInvoicesForCompany: stmt(`
     SELECT id, company_id, number, month, subtotal, vat, total, status, sent_to, sent_at, error, created_at, updated_at

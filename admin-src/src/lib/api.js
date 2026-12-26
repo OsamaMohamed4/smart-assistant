@@ -337,6 +337,7 @@ export const api = {
   checkCompanyEstate: (companyId, url) => request(`/api/companies/${companyId}/estate/check`, { method: 'POST', body: JSON.stringify({ url }) }),
   sendRequestToEstate: (companyId, requestId) => request(`/api/companies/${companyId}/requests/${requestId}/estate`, { method: 'POST', body: '{}' }),
   requestEstateTrace: (companyId, requestId) => request(`/api/companies/${companyId}/requests/${requestId}/estate`),
+  estateCalls: (companyId) => request(`/api/companies/${companyId}/estate-calls`),
     
   // ── Site leads (public marketing-site forms) — superadmin only ──
   siteLeads         : ({ kind, page = 1, limit = 25 } = {}) => {

@@ -3009,7 +3009,7 @@ app.get('/api/companies/:id/invoices/preview.html', requireCompanyAdmin, async (
   if (!c) return res.status(404).send('not found');
   const built = await invoices.buildInvoice(c, String(req.query.month || currentSaudiMonth()), invoicesDeps());
   if (built.error) return res.status(400).send(built.error);
-  sendHtml(res, invoices.renderInvoiceHtml({ ...built.invoice, seller: await invoices.billingProfile(invoicesDeps()) }));
+  sendHtml(res, invoices.renderInvoiceHtml({ ...built.invoice, seller: await invoices.billingProfile(invoicesDeps()) }, { print: req.query.print === '1' }));
 });
 
 // Issue a month's invoice and send it. Issuing happens once; asking again
@@ -3040,7 +3040,7 @@ app.post('/api/invoices/:id/send', async (req, res) => {
 app.get('/api/invoices/:id/html', async (req, res) => {
   const inv = await sql.getInvoice.get(req.params.id);
   if (!inv || !userCanAccessCompany(req.user, inv.company_id)) return res.status(404).send('not found');
-  sendHtml(res, invoices.renderInvoiceHtml(JSON.parse(inv.data)));
+  sendHtml(res, invoices.renderInvoiceHtml(JSON.parse(inv.data), { print: req.query.print === '1' }));
 });
 
 // ─── Usage: consumption per company for one Saudi month ──────────────

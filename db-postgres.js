@@ -825,6 +825,17 @@ const sql = {
   cancelCampaignContacts: stmt(`
     UPDATE campaign_contacts SET status = 'cancelled'
      WHERE campaign_id = $1 AND status IN ('pending','calling')`),
+  // Estate callback calls: contacts of campaigns the Estate webhook created,
+  // newest first, for the dedicated Estate-calls page.
+  estateCalls: stmt(`
+    SELECT cc.id, cc.name, cc.phone, cc.variables, cc.status, cc.attempts,
+           cc.not_before, cc.last_attempt_at, cc.call_id, cc.last_error, cc.created_at,
+           c.id AS campaign_id, c.name AS campaign_name, c.status AS campaign_status
+      FROM campaign_contacts cc
+      JOIN campaigns c ON c.id = cc.campaign_id
+     WHERE cc.company_id = $1 AND c.created_by = 'estate-webhook'
+     ORDER BY cc.created_at DESC, cc.id DESC
+     LIMIT $2`),
 
   // ─── Evals (golden questions + runs) ─────────────────────
   insertEvalQuestion: stmt(

@@ -3034,7 +3034,8 @@ app.get('/api/companies/:id/invoices/preview', requireCompanyAdmin, async (req, 
 app.get('/api/companies/:id/invoices/preview.html', requireCompanyAdmin, async (req, res) => {
   const c = await loadCompany(req.params.id);
   if (!c) return res.status(404).send('not found');
-  const built = await invoices.buildInvoice(c, String(req.query.month || currentSaudiMonth()), invoicesDeps());
+  const scope = req.query.scope === 'whatsapp' ? 'whatsapp' : 'full';
+  const built = await invoices.buildInvoice(c, String(req.query.month || currentSaudiMonth()), invoicesDeps(), { scope });
   if (built.error) return res.status(400).send(built.error);
   sendHtml(res, invoices.renderInvoiceHtml({ ...built.invoice, seller: await invoices.billingProfile(invoicesDeps()) }, { print: req.query.print === '1' }));
 });
@@ -3050,6 +3051,17 @@ app.post('/api/companies/:id/invoices', requireCompanyAdmin, async (req, res) =>
   audit(req, 'invoice.issue', `invoices/${issued.invoice.id}`, { number: issued.invoice.number, month, existed: !!issued.existed });
   const sent = req.body?.send === false ? null : await invoices.sendInvoice(issued.invoice, c, invoicesDeps(), { siteUrl: publicSiteUrl() });
   res.json({ invoice: await sql.getInvoice.get(issued.invoice.id), sent });
+});
+
+app.post('/api/companies/:id/invoices/reissue', requireSuperadmin, async (req, res) => {
+  const c = await loadCompany(req.params.id);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  const month = String(req.body?.month || '').trim();
+  if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'month مطلوب بصيغة YYYY-MM' });
+  const r = await invoices.reissueMonth(c, month, invoicesDeps(), { actor: req.user.email });
+  if (r.error) return res.status(400).json({ error: r.error });
+  audit(req, 'invoice.reissue', `companies/${c.id}`, { month, voice: r.voice?.number || null, whatsapp: r.whatsapp?.number || null });
+  res.json({ voice: r.voice, whatsapp: r.whatsapp, issueDate: r.issueDate });
 });
 
 app.post('/api/invoices/:id/send', async (req, res) => {

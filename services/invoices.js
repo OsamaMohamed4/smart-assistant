@@ -147,7 +147,10 @@ async function buildInvoice(company, month, deps, { scope = 'full' } = {}) {
   // decides which messages count and in which month (lib/whatsapp-billing.js).
   const waTerms = waBilling.termsOf(c);
   if (waOnly && !waTerms) return { error: 'لا توجد باقة واتساب في عقد هذه الشركة' };
-  const whatsapp = waTerms
+  // Calls and WhatsApp bill on SEPARATE invoices: the 'full' (voice) invoice
+  // carries the monthly fee and calls only; WhatsApp has its own ('whatsapp')
+  // invoice. So WhatsApp is computed only for the WhatsApp invoice.
+  const whatsapp = (waOnly && waTerms)
     ? waBilling.compute(waTerms, waBilling.countConversations(
       await deps.sql.listWhatsappForBilling.all({ company_id: company.id, from, to }), from, to))
     : null;
@@ -263,7 +266,7 @@ function whatsappNotes(w) {
   ];
 }
 
-function renderInvoiceHtml(s, { siteUrl = null } = {}) {
+function renderInvoiceHtml(s, { siteUrl = null, print = false } = {}) {
   const c = s.computed;
   const seller = s.seller || {};
   const td = 'padding:10px 12px;border-bottom:1px solid #E6E0D6;font-size:14px;color:#1A150E;';
@@ -297,7 +300,7 @@ function renderInvoiceHtml(s, { siteUrl = null } = {}) {
         ${sellerLines.map((l) => `<div style="font-size:12.5px;color:#3F3D4A;line-height:1.8;">${esc(l)}</div>`).join('')}
       </td>
       <td style="vertical-align:top;text-align:left;">
-        <div style="font-size:20px;font-weight:700;color:#1A150E;">${s.number ? 'فاتورة' : 'معاينة فاتورة'}${s.scope === 'whatsapp' ? ' واتساب' : ''}</div>
+        <div style="font-size:20px;font-weight:700;color:#1A150E;">${s.number ? (c.vat > 0 ? 'فاتورة ضريبية' : 'فاتورة') : 'معاينة فاتورة'}${s.scope === 'whatsapp' ? ' واتساب' : ''}</div>
         <div style="font-size:13px;color:#7A7166;margin-top:4px;">${esc(s.monthLabel)}</div>
       </td>
     </tr></table>
@@ -316,19 +319,12 @@ function renderInvoiceHtml(s, { siteUrl = null } = {}) {
       ${total('الإجمالي', sar(c.total), true)}
     </table>
   </td></tr>
-  <tr><td style="padding:12px 28px 4px;font-size:12.5px;color:#3F3D4A;line-height:1.9;">
-    ${s.scope === 'whatsapp' ? '' : `<div>المكالمات الصادرة هذا الشهر: ${num(c.outbound.calls)}، تم الرد على ${num(c.outbound.answered)}، واحتُسب منها ${num(c.outbound.units)} مكالمة.</div>
-    <div>الباقة: ${num(s.contract.includedOutboundCalls)} مكالمة صادرة ضمن العقد — المتبقي بعد هذا الشهر: ${num(c.outbound.includedLeft)}.</div>
-    <div>طريقة الاحتساب: المكالمة من دقيقة إلى ${Math.round(s.contract.unitSeconds / 60)} دقائق تُحتسب مكالمة واحدة، وكل ${Math.round(s.contract.unitSeconds / 60)} دقائق إضافية مكالمة، والمكالمة الأقل من دقيقة لا تُحتسب. المكالمات الواردة غير محدودة.</div>`}
-    ${whatsappNotes(c.whatsapp).map((l) => `<div>${esc(l)}</div>`).join('')}
-    <div>مدة العقد: من ${esc(arDate(s.contract.startDate))} إلى ${esc(arDate(s.contract.endDate))}.</div>
-    ${s.scope !== 'whatsapp' && c.needsQuote ? '<div style="color:#9B3B2B;">تجاوز عدد المكالمات الإضافية آخر شريحة، ويُسعَّر الزائد بموجب عرض سعر خاص.</div>' : ''}
-  </td></tr>
+  ${(s.scope !== 'whatsapp' && c.needsQuote) ? `<tr><td style="padding:12px 28px 4px;font-size:12.5px;color:#9B3B2B;line-height:1.9;">تجاوز عدد المكالمات الإضافية آخر شريحة، ويُسعَّر الزائد بموجب عرض سعر خاص.</td></tr>` : ''}
   ${siteUrl ? `<tr><td style="padding:8px 28px 4px;font-size:12.5px;color:#3F3D4A;">يمكنكم الاطلاع على فواتيركم في لوحة التحكم: <a href="${esc(siteUrl)}/login" style="color:#6E59A6;">${esc(siteUrl.replace(/^https?:\/\//, ''))}/login</a></td></tr>` : ''}
   <tr><td style="padding:16px 28px 24px;"></td></tr>
 </table>
 </td></tr></table>
-</body></html>`;
+${print ? "<script>window.addEventListener('load',function(){setTimeout(function(){window.print();},300);});</script>" : ''}</body></html>`;
 }
 
 function renderInvoiceText(s) {
@@ -358,19 +354,27 @@ const RETRY_MS = 6 * 60 * 60 * 1000;
 
 async function monthlyRun(deps, now = new Date(), { siteUrl = null } = {}) {
   const local = new Date(now.getTime() + OFFSET_MS);
-  if (local.getUTCDate() > 5 || local.getUTCHours() < 9) return { skipped: 'outside the sending window' };
+  // Issued on the 25th of each month (Saudi time), for the PREVIOUS full month.
+  if (local.getUTCDate() < 25 || local.getUTCHours() < 9) return { skipped: 'outside the sending window' };
   const month = previousSaudiMonth(now);
   const done = [];
+  // Calls and WhatsApp bill on separate invoices, so a company may get two: the
+  // voice invoice ('full') and, when it has a WhatsApp package, its own.
+  const issueAndSend = async (company, scope) => {
+    const key = monthKey(month, scope);
+    const existing = await deps.sql.getInvoiceForMonth.get(company.id, key);
+    if (existing?.status === 'sent') return;
+    if (existing?.status === 'failed' && now.getTime() - fromStamp(existing.updated_at) < RETRY_MS) return;
+    const issued = existing ? { invoice: existing } : await issueInvoice(company, month, deps, { actor: 'الإصدار الشهري التلقائي', scope });
+    if (issued.error) return;                        // month outside the contract, or no WhatsApp package
+    const res = await sendInvoice(issued.invoice, company, deps, { siteUrl });
+    done.push({ company: company.id, month, scope, ok: res.ok, error: res.error || null });
+  };
   for (const company of await deps.listCompanies()) {
     const c = contractOf(company);
     if (!c.autoSend || !c.startDate || !c.billingEmails.length) continue;
-    const existing = await deps.sql.getInvoiceForMonth.get(company.id, month);
-    if (existing?.status === 'sent') continue;
-    if (existing?.status === 'failed' && now.getTime() - fromStamp(existing.updated_at) < RETRY_MS) continue;
-    const issued = existing ? { invoice: existing } : await issueInvoice(company, month, deps, { actor: 'الإصدار الشهري التلقائي' });
-    if (issued.error) continue;                     // e.g. a month outside the contract
-    const res = await sendInvoice(issued.invoice, company, deps, { siteUrl });
-    done.push({ company: company.id, month, ok: res.ok, error: res.error || null });
+    await issueAndSend(company, 'full');
+    if (waBilling.termsOf(c)) await issueAndSend(company, 'whatsapp');
   }
   return { month, done };
 }

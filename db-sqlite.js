@@ -2033,6 +2033,10 @@ const sql = {
     ON CONFLICT DO NOTHING
   `),
   getInvoice: db.prepare('SELECT * FROM invoices WHERE id = ?'),
+  updateInvoiceSnapshot: db.prepare(`
+    UPDATE invoices SET subtotal = @subtotal, vat = @vat, total = @total, data = @data, status = @status, updated_at = datetime('now')
+     WHERE id = @id
+  `),
   getInvoiceForMonth: db.prepare('SELECT * FROM invoices WHERE company_id = ? AND month = ?'),
   listInvoicesForCompany: db.prepare(`
     SELECT id, company_id, number, month, subtotal, vat, total, status, sent_to, sent_at, error, created_at, updated_at

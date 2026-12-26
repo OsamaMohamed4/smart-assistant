@@ -1833,6 +1833,33 @@ app.get('/api/companies/:id/requests', requireCompanyAccess, async (req, res) =>
 // services/estate.js says what is sent and why.
 const requireSuperadmin = (req, res, next) => (req.user?.role === 'superadmin' ? next() : res.status(403).json({ error: 'forbidden' }));
 
+app.get('/api/companies/:id/estate-calls', requireCompanyAccess, async (req, res) => {
+  const c = await loadCompany(req.params.id);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  const rows = await sql.estateCalls.all(c.id, 200);
+  const calls = rows.map((r) => {
+    let v = {};
+    try { v = r.variables ? JSON.parse(r.variables) : {}; } catch {}
+    return {
+      id: r.id,
+      requestId: v.estate_request_id || null,
+      requestStatus: v.estate_request_status || null,
+      name: r.name || null,
+      phone: decryptField(r.phone) || null,
+      status: r.status,
+      attempts: r.attempts,
+      notBefore: r.not_before,
+      lastAttemptAt: r.last_attempt_at,
+      callId: r.call_id,
+      lastError: r.last_error,
+      createdAt: r.created_at,
+      campaignId: r.campaign_id,
+      campaignStatus: r.campaign_status,
+    };
+  });
+  res.json({ calls });
+});
+
 app.get('/api/companies/:id/estate', requireSuperadmin, async (req, res) => {
   const c = await loadCompany(req.params.id);
   if (!c) return res.status(404).json({ error: 'not found' });

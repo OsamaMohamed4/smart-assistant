@@ -52,6 +52,7 @@ export const api = {
   listInvoices      : (companyId) => request(`/api/companies/${companyId}/invoices`),
   invoicePreview    : (companyId, month) => request(`/api/companies/${companyId}/invoices/preview?month=${encodeURIComponent(month)}`),
   issueInvoice      : (companyId, month) => request(`/api/companies/${companyId}/invoices`, { method: 'POST', body: JSON.stringify({ month }) }),
+  reissueInvoice    : (companyId, month) => request(`/api/companies/${companyId}/invoices/reissue`, { method: 'POST', body: JSON.stringify({ month }) }),
   resendInvoice     : (invoiceId) => request(`/api/invoices/${invoiceId}/send`, { method: 'POST', body: '{}' }),
   // WhatsApp (superadmin): the company's LoopChat account as it stands, its
   // settings, and its own LoopChat token (write-only).
